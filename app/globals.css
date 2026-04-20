@@ -1,26 +1,99 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg:         #0c0b09;
+  --surface:    #161512;
+  --surface-2:  #1e1c18;
+  --border:     #272520;
+  --border-2:   #333028;
+  --text:       #ede8de;
+  --text-muted: #6b6660;
+  --text-dim:   #3d3a35;
+  --amber:      #c9a96e;
+  --amber-glow: #e0be88;
+  --amber-dim:  #8c7148;
+  --red-soft:   #c47a6a;
+  --green-soft: #7aaa8c;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+* {
+  box-sizing: border-box;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--bg);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Mono', 'Courier New', monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .serif {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+::selection {
+  background: var(--amber-dim);
+  color: var(--text);
+}
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 2px; }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.4s ease both;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease both;
+}
+
+.stagger > *:nth-child(1) { animation-delay: 0ms; }
+.stagger > *:nth-child(2) { animation-delay: 60ms; }
+.stagger > *:nth-child(3) { animation-delay: 120ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; }
+.stagger > *:nth-child(5) { animation-delay: 240ms; }
+
+/* Hover utilities */
+.hover-amber:hover { color: var(--amber) !important; }
+.hover-amber-glow:hover { color: var(--amber-glow) !important; }
+.hover-text:hover { color: var(--text) !important; }
+
+.link-row {
+  transition: padding-left 0.2s;
+}
+.link-row:hover {
+  padding-left: 6px;
+}
+
+.cta-border {
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.cta-border:hover {
+  border-color: var(--amber) !important;
+  color: var(--amber) !important;
+  background: rgba(201,169,110,0.04) !important;
 }
