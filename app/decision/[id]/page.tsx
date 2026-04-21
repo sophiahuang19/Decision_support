@@ -1,10 +1,12 @@
 import { getDecisionWithQuestions } from '@/db/queries/decisions';
+
+export const dynamic = 'force-dynamic';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 
 export default async function DecisionDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const decision = getDecisionWithQuestions(id);
+  const decision = await getDecisionWithQuestions(id);
   if (!decision) notFound();
 
   return (

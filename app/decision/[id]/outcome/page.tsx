@@ -1,11 +1,13 @@
 import { getDecision } from '@/db/queries/decisions';
+
+export const dynamic = 'force-dynamic';
 import { OutcomeLogger } from '@/components/decision/OutcomeLogger';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 
 export default async function OutcomePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const decision = getDecision(id);
+  const decision = await getDecision(id);
   if (!decision) notFound();
 
   if (decision.status === 'outcome_recorded') {

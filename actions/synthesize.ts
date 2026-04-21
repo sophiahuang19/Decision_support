@@ -10,7 +10,7 @@ export async function synthesizeDecision(
   swipedRight: string[],
   swipedLeft: string[]
 ): Promise<{ synthesis: SynthesisResult; error?: string }> {
-  const decision = getDecision(decisionId);
+  const decision = await getDecision(decisionId);
   if (!decision) return { synthesis: {} as SynthesisResult, error: 'Decision not found.' };
 
   const prompt = synthesisPrompt(decision.raw_input, swipedRight, swipedLeft);
@@ -27,7 +27,7 @@ export async function synthesizeDecision(
   if (!jsonMatch) throw new Error('No JSON in synthesis response');
 
   const synthesis: SynthesisResult = JSON.parse(jsonMatch[0]);
-  updateDecisionStatus(decisionId, 'synthesized', { synthesis: JSON.stringify(synthesis) });
+  await updateDecisionStatus(decisionId, 'synthesized', { synthesis: JSON.stringify(synthesis) });
 
   return { synthesis };
 }

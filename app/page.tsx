@@ -1,4 +1,6 @@
 import { listDecisions } from '@/db/queries/decisions';
+
+export const dynamic = 'force-dynamic';
 import Link from 'next/link';
 import type { Decision } from '@/lib/types';
 
@@ -16,8 +18,8 @@ const STATUS_COLOR: Record<Decision['status'], string> = {
   outcome_recorded: 'var(--green-soft)',
 };
 
-export default function DashboardPage() {
-  const decisions = listDecisions(20);
+export default async function DashboardPage() {
+  const decisions = await listDecisions(20);
 
   return (
     <div className="stagger" style={{ display: 'flex', flexDirection: 'column', gap: '48px' }}>

@@ -1,10 +1,12 @@
 import { getPatterns } from '@/actions/patterns';
+
+export const dynamic = 'force-dynamic';
 import { listDecisionsWithOutcomes } from '@/db/queries/decisions';
 import { PatternCard } from '@/components/patterns/PatternCard';
 import { DecisionTimeline } from '@/components/patterns/DecisionTimeline';
 
 export default async function PatternsPage() {
-  const decisions = listDecisionsWithOutcomes();
+  const decisions = await listDecisionsWithOutcomes();
   const { ruleBasedInsights, claudePatterns, decisionCount, outcomeCount } = await getPatterns();
   const hasEnoughData = outcomeCount >= 3;
 

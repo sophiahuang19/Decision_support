@@ -53,7 +53,7 @@ export async function decomposeDecision(rawInput: string): Promise<{
 
   const decisionId = `dec_${nanoid(8)}`;
 
-  createDecision({
+  await createDecision({
     id: decisionId,
     created_at: Date.now(),
     title: rawInput.slice(0, 80),
@@ -61,7 +61,7 @@ export async function decomposeDecision(rawInput: string): Promise<{
     domain: parsed.domain as Domain,
   });
 
-  updateDecisionStatus(decisionId, 'active', { domain: parsed.domain as Domain });
+  await updateDecisionStatus(decisionId, 'active', { domain: parsed.domain as Domain });
 
   const cards: FactorCard[] = parsed.cards.map((c) => ({
     id: `card_${nanoid(6)}`,

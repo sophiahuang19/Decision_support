@@ -12,7 +12,7 @@ export async function getPatterns(): Promise<{
   decisionCount: number;
   outcomeCount: number;
 }> {
-  const decisions = listDecisionsWithOutcomes();
+  const decisions = await listDecisionsWithOutcomes();
   const withOutcome = decisions.filter((d) => d.outcome !== null);
 
   const ruleBasedInsights = computeRuleBasedPatterns(decisions);

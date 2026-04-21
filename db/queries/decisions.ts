@@ -1,108 +1,123 @@
-import { getDb } from '../client';
+import { getSql } from '../client';
+import { Pool } from '@neondatabase/serverless';
 import type { Decision, SubQuestion, DecisionWithQuestions, DecisionWithOutcome } from '@/lib/types';
 
-export function createDecision(decision: Omit<Decision, 'status' | 'synthesis' | 'final_choice' | 'final_choice_at'>): Decision {
-  const db = getDb();
-  db.prepare(`
+export async function createDecision(
+  decision: Omit<Decision, 'status' | 'synthesis' | 'final_choice' | 'final_choice_at'>
+): Promise<Decision> {
+  const sql = getSql();
+  await sql`
     INSERT INTO decisions (id, created_at, title, raw_input, domain, status)
-    VALUES (@id, @created_at, @title, @raw_input, @domain, 'active')
-  `).run(decision);
-  return getDecision(decision.id)!;
+    VALUES (${decision.id}, ${decision.created_at}, ${decision.title}, ${decision.raw_input}, ${decision.domain}, 'active')
+  `;
+  return (await getDecision(decision.id))!;
 }
 
-export function getDecision(id: string): Decision | null {
-  const db = getDb();
-  return db.prepare('SELECT * FROM decisions WHERE id = ?').get(id) as Decision | null;
+export async function getDecision(id: string): Promise<Decision | null> {
+  const sql = getSql();
+  const rows = await sql`SELECT * FROM decisions WHERE id = ${id}`;
+  return (rows[0] as Decision) ?? null;
 }
 
-export function getDecisionWithQuestions(id: string): DecisionWithQuestions | null {
-  const db = getDb();
-  const decision = db.prepare('SELECT * FROM decisions WHERE id = ?').get(id) as Decision | null;
+export async function getDecisionWithQuestions(id: string): Promise<DecisionWithQuestions | null> {
+  const sql = getSql();
+  const decisions = await sql`SELECT * FROM decisions WHERE id = ${id}`;
+  const decision = decisions[0] as Decision | undefined;
   if (!decision) return null;
-  const rows = db
-    .prepare('SELECT * FROM sub_questions WHERE decision_id = ? ORDER BY position ASC')
-    .all(id) as (Omit<SubQuestion, 'options'> & { options_json: string | null })[];
-  const sub_questions: SubQuestion[] = rows.map((r) => ({
+
+  const rows = await sql`
+    SELECT * FROM sub_questions WHERE decision_id = ${id} ORDER BY position ASC
+  `;
+  const sub_questions: SubQuestion[] = (rows as (Omit<SubQuestion, 'options'> & { options_json: string | null })[]).map((r) => ({
     ...r,
     options: r.options_json ? JSON.parse(r.options_json) : null,
   }));
   return { ...decision, sub_questions };
 }
 
-export function listDecisions(limit = 20): Decision[] {
-  const db = getDb();
-  return db
-    .prepare('SELECT * FROM decisions ORDER BY created_at DESC LIMIT ?')
-    .all(limit) as Decision[];
+export async function listDecisions(limit = 20): Promise<Decision[]> {
+  const sql = getSql();
+  const rows = await sql`SELECT * FROM decisions ORDER BY created_at DESC LIMIT ${limit}`;
+  return rows as Decision[];
 }
 
-export function listDecisionsWithOutcomes(): DecisionWithOutcome[] {
-  const db = getDb();
-  const decisions = db
-    .prepare('SELECT * FROM decisions ORDER BY created_at DESC')
-    .all() as Decision[];
-  return decisions.map((d) => {
-    const outcome = db
-      .prepare('SELECT * FROM outcomes WHERE decision_id = ?')
-      .get(d.id) as DecisionWithOutcome['outcome'];
-    return { ...d, outcome: outcome ?? null };
-  });
+export async function listDecisionsWithOutcomes(): Promise<DecisionWithOutcome[]> {
+  const sql = getSql();
+  const decisions = await sql`SELECT * FROM decisions ORDER BY created_at DESC`;
+  return Promise.all(
+    (decisions as Decision[]).map(async (d) => {
+      const outcomes = await sql`SELECT * FROM outcomes WHERE decision_id = ${d.id} LIMIT 1`;
+      return { ...d, outcome: (outcomes[0] as DecisionWithOutcome['outcome']) ?? null };
+    })
+  );
 }
 
-export function updateDecisionStatus(
+export async function updateDecisionStatus(
   id: string,
   status: Decision['status'],
   extras?: Partial<Pick<Decision, 'synthesis' | 'final_choice' | 'final_choice_at' | 'domain'>>
-): void {
-  const db = getDb();
-  const fields = ['status = @status'];
-  const params: Record<string, unknown> = { id, status };
-  if (extras?.synthesis !== undefined) { fields.push('synthesis = @synthesis'); params.synthesis = extras.synthesis; }
-  if (extras?.final_choice !== undefined) { fields.push('final_choice = @final_choice'); params.final_choice = extras.final_choice; }
-  if (extras?.final_choice_at !== undefined) { fields.push('final_choice_at = @final_choice_at'); params.final_choice_at = extras.final_choice_at; }
-  if (extras?.domain !== undefined) { fields.push('domain = @domain'); params.domain = extras.domain; }
-  db.prepare(`UPDATE decisions SET ${fields.join(', ')} WHERE id = @id`).run(params);
+): Promise<void> {
+  const sql = getSql();
+  await sql`
+    UPDATE decisions SET
+      status = ${status},
+      synthesis = COALESCE(${extras?.synthesis ?? null}, synthesis),
+      final_choice = COALESCE(${extras?.final_choice ?? null}, final_choice),
+      final_choice_at = COALESCE(${extras?.final_choice_at ?? null}::bigint, final_choice_at),
+      domain = COALESCE(${extras?.domain ?? null}, domain)
+    WHERE id = ${id}
+  `;
 }
 
-export function insertSubQuestions(questions: Omit<SubQuestion, 'answer_text' | 'answered_at'>[]): void {
-  const db = getDb();
-  const stmt = db.prepare(`
-    INSERT INTO sub_questions (id, decision_id, position, question_text, rationale, options_json)
-    VALUES (@id, @decision_id, @position, @question_text, @rationale, @options_json)
-  `);
-  const insertMany = db.transaction((qs: typeof questions) => {
-    for (const q of qs) {
-      stmt.run({ ...q, options_json: q.options ? JSON.stringify(q.options) : null });
+export async function insertSubQuestions(
+  questions: Omit<SubQuestion, 'answer_text' | 'answered_at'>[]
+): Promise<void> {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const q of questions) {
+      await client.query(
+        `INSERT INTO sub_questions (id, decision_id, position, question_text, rationale, options_json)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [q.id, q.decision_id, q.position, q.question_text, q.rationale, q.options ? JSON.stringify(q.options) : null]
+      );
     }
-  });
-  insertMany(questions);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+    await pool.end();
+  }
 }
 
-export function answerSubQuestion(id: string, answerText: string): void {
-  const db = getDb();
-  db.prepare(`
-    UPDATE sub_questions SET answer_text = ?, answered_at = ? WHERE id = ?
-  `).run(answerText, Date.now(), id);
+export async function answerSubQuestion(id: string, answerText: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    UPDATE sub_questions SET answer_text = ${answerText}, answered_at = ${Date.now()} WHERE id = ${id}
+  `;
 }
 
-export function insertOutcome(outcome: {
+export async function insertOutcome(outcome: {
   id: string;
   decision_id: string;
   recorded_at: number;
   satisfaction: number;
   outcome_notes: string | null;
   regret: number;
-}): void {
-  const db = getDb();
-  db.prepare(`
+}): Promise<void> {
+  const sql = getSql();
+  await sql`
     INSERT INTO outcomes (id, decision_id, recorded_at, satisfaction, outcome_notes, regret)
-    VALUES (@id, @decision_id, @recorded_at, @satisfaction, @outcome_notes, @regret)
-  `).run(outcome);
-  db.prepare(`UPDATE decisions SET status = 'outcome_recorded' WHERE id = ?`).run(outcome.decision_id);
+    VALUES (${outcome.id}, ${outcome.decision_id}, ${outcome.recorded_at}, ${outcome.satisfaction}, ${outcome.outcome_notes}, ${outcome.regret})
+  `;
+  await sql`UPDATE decisions SET status = 'outcome_recorded' WHERE id = ${outcome.decision_id}`;
 }
 
-export function countOutcomes(): number {
-  const db = getDb();
-  const row = db.prepare('SELECT COUNT(*) as count FROM outcomes').get() as { count: number };
-  return row.count;
+export async function countOutcomes(): Promise<number> {
+  const sql = getSql();
+  const rows = await sql`SELECT COUNT(*)::int AS count FROM outcomes`;
+  return (rows[0] as { count: number }).count;
 }
